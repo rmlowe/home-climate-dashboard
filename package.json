@@ -20,6 +20,7 @@
     "zod": "4.6.7"
   },
   "allowScripts": {
+    "core-js-pure": false,
     "esbuild@0.28.2": true,
     "workerd@1.20261216.1": true
   }
