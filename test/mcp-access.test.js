@@ -53,10 +53,17 @@ test('Access mode accepts signed assertions, discovers the tool and caches publi
 test('Access-authorized tool calls reach the shared reading implementation', async () => {
   const f = fixture();
   const keyFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => String(url).endsWith('/user/devices')
-    ? Response.json({ code: 200, data: [] }) : keyFetch(url);
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).endsWith('/user/devices')) return keyFetch(url);
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get('Govee-API-Key'), 'mock-key');
+    assert.equal(headers.has('Cf-Access-Jwt-Assertion'), false);
+    assert.equal(headers.has('Authorization'), false);
+    return Response.json({ code: 200, data: [] });
+  };
   globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
-  const r = await call({ ...f.env, GOVEE_API_KEY: 'mock-key' }, await token(f.env), {}, 'tools/call');
+  const r = await call({ ...f.env, GOVEE_API_KEY: 'mock-key' }, await token(f.env),
+    { Authorization: 'Bearer oauth:opaque-access-token' }, 'tools/call');
   assert.equal(r.status, 200);
   assert.match(await r.text(), /"rooms":\[\]/);
 });
@@ -136,14 +143,19 @@ test('Project Health can discover and call only collection health', async () => 
     const data = body.split('\n').find(line => line.startsWith('data:'));
     return JSON.parse(data ? data.slice(5) : body);
   };
-  const listed = await parse(await call(env, jwt));
+  const user = await token(env);
+  const [listed, household] = await Promise.all([call(env, jwt).then(parse), call(env, user).then(parse)]);
   assert.deepEqual(listed.result.tools.map(tool => tool.name), ['get_collection_health']);
-  const denied = await parse(await call(env, jwt, {}, 'tools/call'));
-  assert.match(JSON.stringify(denied), /not found|unknown tool|unrecognized tool/i);
+  const householdOnly = ['get_current_conditions', 'get_history_summary', 'get_outdoor_comparison',
+    'get_history_comparison', 'get_ventilation_guidance'];
+  assert.deepEqual(household.result.tools.map(tool => tool.name).sort(),
+    [...householdOnly, 'get_collection_health'].sort());
+  for (const name of householdOnly) {
+    const denied = await parse(await call(env, jwt, {}, 'tools/call', name));
+    assert.match(JSON.stringify(denied), /not found|unknown tool|unrecognized tool/i, name);
+  }
   env.DB = { prepare: () => ({ bind() { return this; }, async first() { return null; },
     async all() { return { results: [] }; } }) };
   const health = await parse(await call(env, jwt, {}, 'tools/call', 'get_collection_health'));
   assert.equal(health.result.structuredContent.collectionStatus, 'no_data');
-  const household = await parse(await call(env, await token(env)));
-  assert.equal(household.result.tools.length, 6);
 });

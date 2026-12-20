@@ -215,8 +215,9 @@ Automatic history polling is limited to one attempt per five minutes per page, s
 
 ## MCP: indoor conditions, history, collection health and outdoor comparison
 
-`POST /mcp` exposes five read-only tools through the
-Cloudflare stateless MCP handler with Streamable HTTP and SDK legacy-client
+`POST /mcp` exposes six read-only tools to household users and only `get_collection_health` to Project Health.
+[MCP Worker Kit](https://github.com/rmlowe/mcp-worker-kit) validates incoming credentials and selects one registration callback per request. Home Climate owns both tool sets.
+The endpoint uses the Cloudflare stateless MCP handler with Streamable HTTP and SDK legacy-client
 compatibility. Authentication supports a shared bearer token for local/Inspector use and
 Cloudflare Access signed assertions for Managed OAuth. Cloudflare owns OAuth
 discovery, registration, consent and token issuance; the Worker validates the
@@ -409,7 +410,7 @@ Zero Trust; do not deploy example values. Configure them durably in Wrangler
 or your deployment configuration so future deployments retain them.
 
 Access mode uses `jose` to validate RS256 signatures, issuer, application
-audience, expiry and not-before time when present. Expiry and issued-at are required. Household users need a nonempty subject;
+audience, expiry and not-before time when present. Expiry and issued-at are required. Household users need a nonblank subject and no `common_name` claim;
 the optional Project Health service identity is described below. In both cases, future issued-at times are rejected. The only
 key source is the configured team's `/cdn-cgi/access/certs` endpoint. JWT
 headers/claims cannot choose another key URL. JWKS resolvers are cached per
